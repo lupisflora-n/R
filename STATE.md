@@ -1,5 +1,10 @@
 # STATE｜再開点
-## 最新：2026-10-14 新デザインの公開完了
+## 2026-12-14 docPDF 二重起動時の復帰と更新待ちの修正
+
+codex/docpdf-line の a1202cea、CI 9328ac6b。公開 https://lupisflora-n.github.io/R/ build 6a4d3c6ac1061774 files 36。データ画面に版とホストを表示。別タブの終了後に再試行で一覧と撮影準備を復元。更新承認後12秒間切替通知がない場合は操作を再開し、遅延通知による再読込を防止。保存形式と公開先は維持。
+独立調査2件でアプリ内の課金処理・試用期限は確認されず。利用者の表示元と停止との因果は未特定。Claudeは接続認証未完了で回答なし。実機のLINEリンク先未確認。次回は発生段階・ホスト名・表示文を個人情報なしで確認。端末データを消去しない。
+
+## 2026-10-14 新デザインの公開完了
 
 - 本人の公開依頼に対応。実装commit25954fd04bf0864efc4cafe80089a9bdba6e296e、検査待機修正commit9fa8d141b0e7273f206a70acab2589824d149d01。専用codex/docpdf-lineのみ。公開URL https://lupisflora-n.github.io/R/ 、build06bcd0fd14d3cebb/files36。
 - 最終run https://github.com/lupisflora-n/R/actions/runs/38534105070 build115752698169/deploy115753074784ともsuccess。実CI50/pass50、Chromiumの8経路・外部要求/エラーなしのassert、5サイズ各6チェックPASS。公開stepの実fetchで固定URLのbuild一致を確認。evidence/line/redesign-publication.json。
