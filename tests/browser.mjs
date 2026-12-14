@@ -107,7 +107,19 @@ try{
   });
   await check('second tab is fenced from writing while first tab retains data',async()=>{
     const other=await context.newPage();await other.goto(base);await other.waitForFunction(()=>document.querySelector('.status')?.textContent.includes('別の画面で作業中'));
-    assert.equal(await other.getByRole('button',{name:'写真を選ぶ',exact:true}).isDisabled(),true);await other.close();
+    assert.equal(await other.getByRole('button',{name:'写真を選ぶ',exact:true}).isDisabled(),true);
+    const retry=other.getByRole('button',{name:'再試行',exact:true});
+    await retry.click();
+    await other.waitForFunction(()=>document.querySelector('.notice:not(.hidden) button:enabled'));
+    assert.equal(await other.getByRole('button',{name:'撮影',exact:true}).isDisabled(),true);
+    await page.evaluate(async()=>{const db=await import('./src/storage/db.js');await db.release();});
+    await retry.click();
+    await other.waitForFunction(()=>document.querySelector('.capture-camera:enabled'));
+    assert.equal(await other.getByRole('button',{name:'写真を選ぶ',exact:true}).isEnabled(),true);
+    assert.ok(await other.locator('.page-row').count()>0);
+    assert.equal(await retry.isVisible(),false);
+    await other.evaluate(async()=>{const db=await import('./src/storage/db.js');await db.release();});
+    await other.close();
   });
   await check('saved documents survive browser reload',async()=>{
     await page.reload();await page.waitForFunction(()=>document.querySelector('.page-row')!==null);assert.match(await page.locator('body').innerText(),/編集済み/);

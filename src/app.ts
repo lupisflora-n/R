@@ -29,6 +29,10 @@ brand.append(el('strong','docPDF'));
 const offlinePill=el('span','準備中','pill');header.append(brand,offlinePill);
 const main=el('main','','wrap app-main');
 const updateNotice=el('div','','notice hidden');main.append(updateNotice);
+const resumeButton=button('再試行',()=>void regainLease(),'primary');
+const resumeNotice=el('div','','notice hidden');
+resumeNotice.append(el('p','ほかの画面で開いているdocPDFを保存して閉じ、20秒ほど待ってから再試行してください。'),resumeButton);
+main.append(resumeNotice);
 const documentsScreen=el('section','','screen documents-screen');documentsScreen.id='documents-screen';
 const pdfsScreen=el('section','','screen hidden');pdfsScreen.id='pdfs-screen';
 const dataScreen=el('section','','screen hidden');dataScreen.id='data-screen';
@@ -105,6 +109,7 @@ const helpLink=el('a','ヘルプ','help-link');helpLink.href='./help.html';helpL
 const safetyDetails=el('details','','safety-details');
 safetyDetails.append(el('summary','利用前の確認'),el('p','試験には架空の書類を使用してください。業務での利用は勤務先の取扱規則を確認してください。写真やPDFをdocPDFのLINEトークへ送らないでください。','muted'));
 dataScreen.append(dataTitle,backupCard,el('p','バックアップは暗号化されません。','muted small'),dataActions,helpLink,safetyDetails,el('p','データはこの端末のブラウザーに保存されます。','storage-location small muted'));
+dataScreen.append(el('p','docPDF 2026.12.14 · '+location.host,'small muted'));
 const status=el('div','','status');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
 main.append(documentsScreen,pdfsScreen,dataScreen,assembleScreen,parkedDateControls,status);app.append(header,main,dock);
 
@@ -114,7 +119,10 @@ let pendingCapture:{file:File;target:IngestIntent}|undefined;
 let thumbnailUrls:string[]=[],backupUrls:string[]=[];
 function tell(message:string,error=false):void {status.textContent=message;status.classList.toggle('error',error);}
 function fail(error:unknown):void {tell(safeError(error),true);}
+let initialized=false,reconnecting=false;
 function controls():void {
+  resumeNotice.classList.toggle('hidden',!initialized || writable || Boolean(pendingCapture));
+  resumeButton.disabled=busy || editing || reconnecting;
   for(const b of [cameraButton,galleryButton,backupButton,generateButton,restoreButton,trashButton,persistButton])b.disabled=busy || editing || !writable || !currentDay;
   if(!intent || pendingCapture){cameraButton.disabled=true;galleryButton.disabled=true;}
   for(const b of [allButton,clearButton,preparePdfButton,assembleBack,dateButton,pdfDateButton,persistenceButton,...navButtons.values()])b.disabled=busy || editing || Boolean(pendingCapture) || !currentDay;
@@ -450,21 +458,44 @@ restoreInput.addEventListener('change',()=>void run(async()=>{
   busy=true;
 }));
 async function persist():Promise<void> {try{const result=await navigator.storage?.persist?.();tell(result?'保存保持の許可を得ました。永久保存やバックアップの保証ではありません。':'保存保持の許可は得られませんでした。復元用ZIPの外部保存をご利用ください。');await refresh();}catch(error){fail(error);}}
-window.addEventListener('storage-blocked',event=>{writable=false;controls();tell((event as CustomEvent).detail,true);});
+window.addEventListener('storage-blocked',event=>{initialized=false;writable=false;controls();tell((event as CustomEvent).detail,true);});
 window.addEventListener('beforeunload',event=>{if(editing || busy || pendingCapture){event.preventDefault();event.returnValue='';}});
 window.addEventListener('pagehide',()=>{void db.release().catch(()=>{});});
 async function regainLease():Promise<void> {
-  try {writable=await db.acquire();controls();if(!writable)tell('別の画面が作業中です。書込みは停止しています。',true);}
-  catch(error){writable=false;controls();fail(error);}
+  if(!initialized || reconnecting || busy || pendingCapture || captureTarget)return;
+  if(editing || document.querySelector('.overlay')){
+    if(writable){
+      try{writable=await db.acquire();}catch(error){writable=false;fail(error);}
+      controls();
+    }
+    return;
+  }
+  reconnecting=true;
+  const previous=db.currentToken(),wasWritable=writable;
+  busy=true;controls();
+  try {
+    writable=await db.acquire();
+    if(!writable){tell('別の画面で作業中です。',true);return;}
+    if(!wasWritable || previous!==db.currentToken() || !currentDay || !intent){
+      await db.recover();
+      const day=currentDay && await db.get('days',currentDay.id);
+      currentDay=day || await db.dayFor(dateInput.value);
+      dateInput.value=currentDay.documentDate;
+      await refresh();
+      tell('作業を再開できます。');
+    }
+  }catch(error){writable=false;fail(error);}
+  finally{busy=false;reconnecting=false;controls();}
 }
 window.addEventListener('pageshow',event=>{if(event.persisted)void regainLease();});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible' && currentDay)void regainLease();});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible' && initialized)void regainLease();});
 async function boot():Promise<void> {
   controls();try{
     await db.open();writable=await db.acquire();if(writable)await db.recover();
     if(writable){currentDay=await db.dayFor(dateInput.value);await refresh();tell('');}
-    else{const days=await db.list('days');currentDay=days.find(d=>d.documentDate===dateInput.value) || days[0];if(currentDay)await refresh();tell('別の画面で作業中です。この画面の書込みは停止しています。元の画面を閉じ、20秒後に再度開いてください。',true);}
-    setInterval(()=>{if(writable)void db.heartbeat().then(ok=>{if(!ok){writable=false;controls();tell('書込みを停止しました。別画面の作業や保存状態を確認してください。',true);}});},5000);
+    else{const days=await db.list('days');currentDay=days.find(d=>d.documentDate===dateInput.value) || days[0];if(currentDay)await refresh();tell('別の画面で作業中です。',true);}
+    initialized=true;controls();
+    setInterval(()=>{if(writable && !reconnecting)void db.heartbeat().then(ok=>{if(!ok && !reconnecting){writable=false;controls();tell('書込みを停止しました。別画面の作業や保存状態を確認してください。',true);}});},5000);
     await initializeUpdates(()=>busy || editing || Boolean(pendingCapture),offlinePill,updateNotice,value=>{busy=value;controls();});
   }catch(error){writable=false;controls();fail(error);}
 }

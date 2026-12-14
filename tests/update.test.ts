@@ -39,5 +39,15 @@ test('update client blocks new work synchronously before delayed activation ackn
     const pill=new Element(),notice=new Element();await initializeUpdates(()=>applying,pill as any,notice as any,value=>applying=value);
     const action=notice.children[1].onclick();assert.equal(applying,true);assert.ok(pending);assert.equal(reloads,0);
     nav.dispatchEvent(new Event('controllerchange'));assert.equal(reloads,0);pending!.postMessage({applied:true});await action;assert.equal(reloads,1);
+    pending!.close();applying=false;
+    const originalTimer=globalThis.setTimeout;
+    let timeout:(()=>void)|undefined;
+    try{
+      globalThis.setTimeout=((callback:()=>void,ms:number)=>{if(ms===12000){timeout=callback;return 1;}return originalTimer(callback,ms);}) as any;
+      const stalled=notice.children[1].onclick();pending!.postMessage({applied:true});await stalled;
+      assert.equal(applying,true);assert.ok(timeout);timeout!();
+      assert.equal(applying,false);assert.equal(notice.children[1].disabled,false);
+      nav.dispatchEvent(new Event('controllerchange'));assert.equal(reloads,1);
+    }finally{globalThis.setTimeout=originalTimer;}
   }finally{if(descriptor)Object.defineProperty(globalThis,'navigator',descriptor);else delete(globalThis as any).navigator;(globalThis as any).document=oldDocument;(globalThis as any).location=oldLocation;pending?.close();}
 });

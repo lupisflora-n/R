@@ -19,9 +19,23 @@ export async function initializeUpdates(isBusy:()=>boolean,pill:HTMLElement,noti
         button.disabled=true;setApplying(true);
         let approved=false,changed=false,reloaded=false;
         const worker=registration.waiting;
-        const reload=()=>{changed=true;if(approved && !reloaded){reloaded=true;location.reload();}};
+        let activationTimer:ReturnType<typeof setTimeout>|undefined;
+        const reload=()=>{
+          changed=true;
+          if(approved && !reloaded){
+            reloaded=true;clearTimeout(activationTimer);
+            navigator.serviceWorker.removeEventListener('controllerchange',reload);
+            location.reload();
+          }
+        };
         navigator.serviceWorker.addEventListener('controllerchange',reload);
-        try{if(!worker)throw new Error('更新待機版がありません。');const result=await ask(worker,'APPLY');if(result.applied){approved=true;if(changed || worker.state==='activated')reload();}else{navigator.serviceWorker.removeEventListener('controllerchange',reload);setApplying(false);text.textContent=result.reason;button.disabled=false;}}
+        try{if(!worker)throw new Error('更新待機版がありません。');const result=await ask(worker,'APPLY');if(result.applied){approved=true;if(changed || worker.state==='activated')reload();
+          else activationTimer=setTimeout(()=>{
+            navigator.serviceWorker.removeEventListener('controllerchange',reload);
+            setApplying(false);
+            text.textContent='更新を確認できませんでした。作業を保存してから、この画面を開き直してください。';
+            button.disabled=false;
+          },12000);}else{navigator.serviceWorker.removeEventListener('controllerchange',reload);setApplying(false);text.textContent=result.reason;button.disabled=false;}}
         catch{navigator.serviceWorker.removeEventListener('controllerchange',reload);setApplying(false);text.textContent='更新できませんでした。現在の版と保存データは保持しています。';button.disabled=false;}
       };notice.append(text,button);
     };
