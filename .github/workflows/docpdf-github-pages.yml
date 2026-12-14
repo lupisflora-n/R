@@ -56,13 +56,13 @@ jobs:
           JS
       - name: Install browser test tools
         run: |
-          npm install --no-save --package-lock=false --ignore-scripts playwright@1.62.1
-          npx --no-install playwright install --with-deps chromium
-          node --input-type=module <<'JS'
-          import { chromium } from 'playwright';
-          import { appendFileSync } from 'node:fs';
-          appendFileSync(process.env.GITHUB_ENV, `DOCSCAN_CHROMIUM=${chromium.executablePath()}\n`);
-          JS
+          npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund --fetch-retries=2 --fetch-timeout=30000 playwright@1.62.1
+          if command -v google-chrome >/dev/null; then
+            google-chrome --version
+            echo "DOCSCAN_CHROMIUM=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          else
+            npx --no-install playwright install --with-deps chromium
+          fi
       - name: Verify app flow and fixed mobile editor
         run: |
           npm run test:e2e
