@@ -4,6 +4,7 @@ import { readFile, access } from 'node:fs/promises';
 const appBase = new URL('https://lupisflora-n.github.io/R/');
 for (const page of ['index.html', 'line.html', 'help.html']) {
   const html = await readFile('dist/' + page, 'utf8');
+  assert.ok(html.includes('name="robots" content="noindex"'), page + ': missing noindex');
   assert.ok(html.includes('http-equiv="Content-Security-Policy"'), page + ': no HTML CSP');
   assert.ok(html.includes('name="referrer" content="no-referrer"'), page + ': missing referrer restriction');
   for (const match of html.matchAll(/(?:href|src)="([^"#]+)"/g)) {
